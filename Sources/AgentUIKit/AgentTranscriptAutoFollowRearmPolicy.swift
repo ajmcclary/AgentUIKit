@@ -55,6 +55,7 @@ public enum AgentTranscriptAutoFollowRearmPolicy {
 			!runtime.isPinnedToLiveBottom,
 			runtime.distanceToBottom <= actualBottomDistanceThreshold,
 			!runtime.canScrollTowardLiveBottom,
+			!runtime.isUserInteractingWithScroll,
 			!runtime.isInteractionBlocked,
 			!runtime.isRehydrateRestoreActive,
 			!runtime.isProgrammaticScrollInFlight
