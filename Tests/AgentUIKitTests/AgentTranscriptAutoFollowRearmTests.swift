@@ -185,6 +185,23 @@ final class AgentTranscriptAutoFollowRearmTests: XCTestCase {
 		)
 	}
 
+	func testForceRepinAtActualBottomWaitsForUserInteractionToEnd() {
+		func shouldRepin(isUserInteractingWithScroll: Bool) -> Bool {
+			AgentTranscriptAutoFollowRearmPolicy.shouldForceRepinDetachedAtActualBottom(
+				runtime: makeRuntimeState(
+					isDetachedFromLiveBottom: true,
+					isUserInteractingWithScroll: isUserInteractingWithScroll,
+					canScrollTowardLiveBottom: false,
+					distanceToBottom: 0
+				),
+				actualBottomDistanceThreshold: 1
+			)
+		}
+
+		XCTAssertFalse(shouldRepin(isUserInteractingWithScroll: true))
+		XCTAssertTrue(shouldRepin(isUserInteractingWithScroll: false))
+	}
+
 	func testForceRepinAtActualBottomRejectsActiveOrDriftingStates() {
 		XCTAssertFalse(
 			AgentTranscriptAutoFollowRearmPolicy.shouldForceRepinDetachedAtActualBottom(
