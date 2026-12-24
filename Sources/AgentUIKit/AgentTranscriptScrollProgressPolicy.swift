@@ -1,6 +1,15 @@
 import Foundation
 import CoreGraphics
 
+/// Classifies a user's scroll direction from geometry or velocity.
+///
+/// Use ``resolvePinnedLiveBottomFollowIntent(distanceDelta:visibleMinYDelta:distanceThreshold:visibleMinYThreshold:)``
+/// while following, the `distanceDelta` form of `resolve` while detached, and
+/// ``resolveFromCumulativeViewportMovement(visibleMinYDelta:visibleMinYThreshold:)`` for scrolls too
+/// slow to register between samples. Deltas are new minus old, in points.
+///
+/// Pass positive thresholds; they are inclusive, so zero classifies a stationary sample as
+/// movement. The functions are stateless and can be called from any isolation.
 public enum AgentTranscriptUserScrollIntentResolver {
 	/// Resolves manual scroll direction from viewport movement plus an already-sanitized
 	/// distance-to-bottom delta. Callers must zero `distanceDelta` when content or
@@ -38,6 +47,14 @@ public enum AgentTranscriptUserScrollIntentResolver {
 		return .unknown
 	}
 
+	/// Classifies direction from scroll velocity, for use before geometry has moved enough.
+	///
+	/// - Parameters:
+	///   - verticalVelocity: Positive toward history, negative toward the live bottom. Negate the
+	///     value if the event source uses the opposite sign.
+	///   - minimumMagnitude: The smallest speed to classify, in the same unit as
+	///     `verticalVelocity`. Defaults to `1`; choose a value suited to that unit.
+	/// - Returns: The direction, or ``DetachedManualScrollDirection/unknown`` below the minimum.
 	public static func resolve(
 		verticalVelocity: CGFloat,
 		minimumMagnitude: CGFloat = 1
@@ -66,7 +83,24 @@ public enum AgentTranscriptUserScrollIntentResolver {
 	}
 }
 
+/// Separates movement of the viewport from changes in the content around it.
+///
+/// Distances and thresholds are in points. The functions are stateless and can be called from
+/// any isolation.
 public enum AgentTranscriptScrollProgressPolicy {
+	/// Returns the change in distance to bottom that can be attributed to scrolling.
+	///
+	/// Use the result as the `distanceDelta` for ``AgentTranscriptUserScrollIntentResolver``. While
+	/// output streams, most samples include a height change and yield `0`; the visible origin is
+	/// then the evidence of movement.
+	///
+	/// - Parameters:
+	///   - oldMetrics: The previous sample.
+	///   - newMetrics: The current sample.
+	///   - layoutMutationThreshold: The content or viewport height change, in either direction, at
+	///     which the distance is discarded. Must be positive; otherwise every delta is discarded.
+	/// - Returns: New minus old distance (positive away from the bottom), or `0` if either height
+	///   changed by at least the threshold.
 	public static func effectiveDistanceDeltaForManualScroll(
 		oldMetrics: AgentTranscriptScrollMetrics,
 		newMetrics: AgentTranscriptScrollMetrics,
@@ -82,6 +116,13 @@ public enum AgentTranscriptScrollProgressPolicy {
 		return newMetrics.distanceToBottom - oldMetrics.distanceToBottom
 	}
 
+	/// Returns whether the visible origin has moved far enough toward history to leave the live
+	/// bottom, regardless of how much output was appended.
+	///
+	/// - Parameters:
+	///   - progress: Movement since the scroll began.
+	///   - visibleMinYThreshold: Upward movement needed, inclusive. Zero or a negative value never
+	///     counts as an escape.
 	public static func hasTowardHistoryViewportEscape(
 		progress: AgentTranscriptViewportProgress,
 		visibleMinYThreshold: CGFloat
@@ -91,6 +132,17 @@ public enum AgentTranscriptScrollProgressPolicy {
 		return visibleMinYDecrease >= visibleMinYThreshold
 	}
 
+	/// Returns whether the visible origin has moved far enough in the given direction to be more
+	/// than noise.
+	///
+	/// - Parameters:
+	///   - direction: The direction to test. ``DetachedManualScrollDirection/unknown`` accepts
+	///     movement either way.
+	///   - progress: Movement since the scroll began.
+	///   - distanceThreshold: Ignored. Distance to bottom also changes when content is laid out
+	///     again, so only the visible origin is measured.
+	///   - visibleMinYThreshold: Movement needed, inclusive. Pass a positive value; zero accepts a
+	///     stationary viewport.
 	public static func hasMeaningfulManualProgress(
 		direction: DetachedManualScrollDirection,
 		progress: AgentTranscriptViewportProgress,

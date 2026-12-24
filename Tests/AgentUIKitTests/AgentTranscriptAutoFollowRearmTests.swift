@@ -227,6 +227,28 @@ final class AgentTranscriptAutoFollowRearmTests: XCTestCase {
 			)
 		)
 	}
+
+	func testForceRepinAtCutoffWaitsForBlockedInteractionOrRestoreToClear() {
+		let cutoff: CGFloat = 1
+
+		func shouldRepin(isInteractionBlocked: Bool, isRehydrateRestoreActive: Bool, distanceToBottom: CGFloat) -> Bool {
+			AgentTranscriptAutoFollowRearmPolicy.shouldForceRepinDetachedAtActualBottom(
+				runtime: makeRuntimeState(
+					isDetachedFromLiveBottom: true,
+					isInteractionBlocked: isInteractionBlocked,
+					isRehydrateRestoreActive: isRehydrateRestoreActive,
+					canScrollTowardLiveBottom: false,
+					distanceToBottom: distanceToBottom
+				),
+				actualBottomDistanceThreshold: cutoff
+			)
+		}
+
+		XCTAssertFalse(shouldRepin(isInteractionBlocked: true, isRehydrateRestoreActive: false, distanceToBottom: cutoff))
+		XCTAssertFalse(shouldRepin(isInteractionBlocked: false, isRehydrateRestoreActive: true, distanceToBottom: cutoff))
+		XCTAssertTrue(shouldRepin(isInteractionBlocked: false, isRehydrateRestoreActive: false, distanceToBottom: cutoff))
+		XCTAssertFalse(shouldRepin(isInteractionBlocked: false, isRehydrateRestoreActive: false, distanceToBottom: cutoff.nextUp))
+	}
 }
 
 private func makeRuntimeState(
