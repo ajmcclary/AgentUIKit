@@ -119,15 +119,15 @@ flags and scrolls. `armingState` records that choice; no policy reads it.
 
 | Situation | Detach during a scroll | Detach when a run goes idle | Re-pin at the bottom |
 | --- | --- | --- | --- |
-| User scrolls toward history | Yes, at the escape distance | Yes, at the escape distance, if the host armed the transition | No, until back within the cutoff |
+| User scrolls toward history | Yes, at the escape distance | Yes, at the escape distance, if the host armed the transition | Do not evaluate until the scroll ends |
 | Output grows, reader does not move | No | No | No |
 | Programmatic scroll in flight | Flag not checked; pass `suppressGeometryDetach: true` | Flag not checked; leave the transition unarmed | No |
 | History being restored | Flag not checked; pass `suppressGeometryDetach: true` | No | No |
 | Interaction blocked | Flag not checked; pass `suppressGeometryDetach: true` | No | No |
-| Detached, within the cutoff, cannot scroll further down; no programmatic scroll, restore, or block | No | No | Yes |
+| Detached, within the cutoff, cannot scroll further down; no user scroll, programmatic scroll, restore, or block | No | No | Yes |
 
-A "No" is not queued. When a restore, block, or programmatic scroll ends, evaluate again with fresh
-geometry even if nothing moved.
+A "No" is not queued. When a user scroll, restore, block, or programmatic scroll ends, evaluate again
+with fresh geometry even if nothing moved.
 
 In this example the reader scrolls away while output streams, then reaches the bottom during a
 restore:
@@ -166,7 +166,7 @@ struct TranscriptFollower {
                 runtime: runtime, latestManualIntent: intent, progress: progress,
                 minimumViewportEscapeDistance: 24,
                 suppressGeometryDetach: isRestoringHistory, suppressRepinGraceDetach: false)
-        } else {
+        } else if !isUserScrolling {
             isFollowing = AgentTranscriptAutoFollowRearmPolicy.shouldForceRepinDetachedAtActualBottom(
                 runtime: runtime, actualBottomDistanceThreshold: bottomCutoff)
         }
@@ -187,9 +187,11 @@ print(follower.isFollowing)  // true: moved 23 points, below the 24-point escape
 follower.update(sample(visibleMinY: 576, contentHeight: 1060))
 print(follower.isFollowing)  // false: moved 24 points
 
+let bottom = sample(visibleMinY: 700, contentHeight: 1100)
+follower.update(bottom)
+print(follower.isFollowing)  // false: at the bottom, but the user is still scrolling
 follower.isUserScrolling = false
 follower.isRestoringHistory = true
-let bottom = sample(visibleMinY: 700, contentHeight: 1100)
 follower.update(bottom)
 print(follower.isFollowing)  // false: at the bottom, but the restore is still active
 follower.isRestoringHistory = false

@@ -23,7 +23,8 @@ public struct AgentTranscriptScrollRuntimeState: Sendable {
 	/// Whether the reader has left the live bottom. Required by the re-pin decision.
 	public let isDetachedFromLiveBottom: Bool
 	/// Whether a user scroll is in progress, as defined by the host (for example, whether
-	/// momentum counts). Required to detach during a scroll.
+	/// momentum counts). Required to detach during a scroll. Clear it when the scroll ends,
+	/// before evaluating the re-pin decision.
 	public let isUserInteractingWithScroll: Bool
 	/// Whether the host is temporarily refusing scroll-state changes from interaction.
 	///

@@ -14,9 +14,11 @@ final class FollowingLiveTranscriptExampleTests: XCTestCase {
         follower.update(sample(visibleMinY: 576, contentHeight: 1060))
         XCTAssertFalse(follower.isFollowing, "24 points reaches the escape distance")
 
+        let bottom = sample(visibleMinY: 700, contentHeight: 1100)
+        follower.update(bottom)
+        XCTAssertFalse(follower.isFollowing, "the host waits for the scroll to end")
         follower.isUserScrolling = false
         follower.isRestoringHistory = true
-        let bottom = sample(visibleMinY: 700, contentHeight: 1100)
         follower.update(bottom)
         XCTAssertFalse(follower.isFollowing, "an active restore holds off the re-pin")
         follower.isRestoringHistory = false
@@ -55,7 +57,7 @@ private struct TranscriptFollower {
                 runtime: runtime, latestManualIntent: intent, progress: progress,
                 minimumViewportEscapeDistance: 24,
                 suppressGeometryDetach: isRestoringHistory, suppressRepinGraceDetach: false)
-        } else {
+        } else if !isUserScrolling {
             isFollowing = AgentTranscriptAutoFollowRearmPolicy.shouldForceRepinDetachedAtActualBottom(
                 runtime: runtime, actualBottomDistanceThreshold: bottomCutoff)
         }

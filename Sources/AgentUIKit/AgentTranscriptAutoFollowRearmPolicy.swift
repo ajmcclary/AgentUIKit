@@ -95,9 +95,9 @@ public enum AgentTranscriptAutoFollowRearmPolicy {
 	/// scroll is in flight, even at the bottom. That answer is not queued: evaluate again with
 	/// fresh geometry when the condition clears, or the transcript stays detached.
 	///
-	/// The decision does not consult
-	/// ``AgentTranscriptScrollRuntimeState/isUserInteractingWithScroll``. If re-pinning in the middle
-	/// of a gesture is unwanted, call this after the gesture ends.
+	/// Call this only once the user's scroll gesture has ended, with
+	/// ``AgentTranscriptScrollRuntimeState/isUserInteractingWithScroll`` `false`. Re-pinning during
+	/// a gesture takes the scroll position away from the reader.
 	///
 	/// - Parameters:
 	///   - runtime: The host's state for this evaluation.
