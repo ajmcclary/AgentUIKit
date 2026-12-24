@@ -107,6 +107,96 @@ func shouldStopFollowing(
 
 Thresholds are in points and are the host's choice; the values above are illustrative.
 
+### Following a live transcript
+
+`AgentTranscriptScrollRuntimeState` is a snapshot the host rebuilds for each decision. *Pinned*
+means the host keeps the newest output visible; *detached* means the reader's position is left
+alone while output grows. Keep the two flags opposite. Distances are in points, and
+`visibleMinY` increases toward newer content.
+
+The host owns the state and does the re-arming: a policy returns `true`, then the host changes its
+flags and scrolls. `armingState` records that choice; no policy reads it.
+
+| Situation | Detach during a scroll | Detach when a run goes idle | Re-pin at the bottom |
+| --- | --- | --- | --- |
+| User scrolls toward history | Yes, at the escape distance | Yes, at the escape distance, if the host armed the transition | No, until back within the cutoff |
+| Output grows, reader does not move | No | No | No |
+| Programmatic scroll in flight | Flag not checked; pass `suppressGeometryDetach: true` | Flag not checked; leave the transition unarmed | No |
+| History being restored | Flag not checked; pass `suppressGeometryDetach: true` | No | No |
+| Interaction blocked | Flag not checked; pass `suppressGeometryDetach: true` | No | No |
+| Detached, within the cutoff, cannot scroll further down; no programmatic scroll, restore, or block | No | No | Yes |
+
+A "No" is not queued. When a restore, block, or programmatic scroll ends, evaluate again with fresh
+geometry even if nothing moved.
+
+In this example the reader scrolls away while output streams, then reaches the bottom during a
+restore:
+
+```swift
+import AgentUIKit
+import CoreGraphics
+
+struct TranscriptFollower {
+    private(set) var isFollowing = true
+    var isUserScrolling = false
+    var isRestoringHistory = false
+    var scrollStart = AgentTranscriptScrollMetrics()
+
+    mutating func update(_ now: AgentTranscriptScrollMetrics) {
+        let bottomCutoff: CGFloat = 1
+        let runtime = AgentTranscriptScrollRuntimeState(
+            armingState: isFollowing ? .armed : .disarmedAfterManualDetach,
+            isPinnedToLiveBottom: isFollowing, isDetachedFromLiveBottom: !isFollowing,
+            isUserInteractingWithScroll: isUserScrolling, isInteractionBlocked: false,
+            isRehydrateRestoreActive: isRestoringHistory, isProgrammaticScrollInFlight: false,
+            canScrollTowardHistory: now.visibleMinY > 0,
+            canScrollTowardLiveBottom: now.distanceToBottom > bottomCutoff,
+            distanceToBottom: now.distanceToBottom)
+
+        if isFollowing {
+            let intent = AgentTranscriptUserScrollIntentResolver.resolveFromCumulativeViewportMovement(
+                visibleMinYDelta: now.visibleMinY - scrollStart.visibleMinY,
+                visibleMinYThreshold: 4)
+            let progress = AgentTranscriptViewportProgress(
+                baselineDistanceToBottom: scrollStart.distanceToBottom,
+                currentDistanceToBottom: now.distanceToBottom,
+                baselineVisibleMinY: scrollStart.visibleMinY,
+                currentVisibleMinY: now.visibleMinY)
+            isFollowing = !AgentTranscriptAutoFollowRearmPolicy.shouldDetachFromLiveBottom(
+                runtime: runtime, latestManualIntent: intent, progress: progress,
+                minimumViewportEscapeDistance: 24,
+                suppressGeometryDetach: isRestoringHistory, suppressRepinGraceDetach: false)
+        } else {
+            isFollowing = AgentTranscriptAutoFollowRearmPolicy.shouldForceRepinDetachedAtActualBottom(
+                runtime: runtime, actualBottomDistanceThreshold: bottomCutoff)
+        }
+    }
+}
+
+func sample(visibleMinY: CGFloat, contentHeight: CGFloat) -> AgentTranscriptScrollMetrics {
+    AgentTranscriptScrollMetrics(
+        distanceToBottom: contentHeight - visibleMinY - 400, visibleMinY: visibleMinY,
+        contentHeight: contentHeight, viewportHeight: 400)
+}
+
+var follower = TranscriptFollower()
+follower.scrollStart = sample(visibleMinY: 600, contentHeight: 1000)
+follower.isUserScrolling = true
+follower.update(sample(visibleMinY: 577, contentHeight: 1030))
+print(follower.isFollowing)  // true: moved 23 points, below the 24-point escape distance
+follower.update(sample(visibleMinY: 576, contentHeight: 1060))
+print(follower.isFollowing)  // false: moved 24 points
+
+follower.isUserScrolling = false
+follower.isRestoringHistory = true
+let bottom = sample(visibleMinY: 700, contentHeight: 1100)
+follower.update(bottom)
+print(follower.isFollowing)  // false: at the bottom, but the restore is still active
+follower.isRestoringHistory = false
+follower.update(bottom)
+print(follower.isFollowing)  // true: same geometry, evaluated again after the restore
+```
+
 ## Requirements
 
 - Swift tools 6.0, Swift 6 language mode with strict concurrency.
